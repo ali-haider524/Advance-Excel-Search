@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ExcelSearch Pro - Professional Data Search Platform</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  </head>
+  <body>
+    <nav class="navbar">
+      <div class="nav-container">
+        <div class="nav-brand">
+          <div class="brand-icon">🎓</div>
+          <div class="brand-info">
+            <span class="institution-name">University Of Education Vehari</span>
+            <span class="department-name">CS Department • ExcelSearch Pro</span>
+          </div>
+          <span class="version-badge">v2.0</span>
+        </div>
+        <div class="nav-actions">
+          <button class="nav-btn" id="helpBtn">
+            <span class="btn-icon">❓</span>
+            <span class="btn-text">Help</span>
+          </button>
+          <button class="nav-btn" id="settingsBtn">
+            <span class="btn-icon">⚙️</span>
+            <span class="btn-text">Settings</span>
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <div class="app-container">
+      <aside class="sidebar">
+        <div class="sidebar-section">
+          <h3 class="sidebar-title">
+            <span class="title-icon">📁</span>
+            File Management
+          </h3>
+          <div class="file-upload-zone" id="fileUploadZone">
+            <input type="file" id="excelFile" accept=".xlsx,.xls" multiple />
+            <div class="upload-content">
+              <div class="upload-icon">☁️</div>
+              <h4>Drop Excel files here</h4>
+              <p>or <span class="upload-link">browse files</span></p>
+              <div class="supported-formats">
+                <span class="format-tag">.xlsx</span>
+                <span class="format-tag">.xls</span>
+              </div>
+            </div>
+          </div>
+          <div class="upload-settings">
+            <label class="toggle-switch">
+              <input type="checkbox" id="multipleFiles" checked />
+              <span class="toggle-slider"></span>
+              <span class="toggle-label">Multiple Files</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="sidebar-section" id="filesSection" style="display: none">
+          <div class="section-header">
+            <h3 class="sidebar-title">
+              <span class="title-icon">📂</span>
+              Loaded Files
+              <span class="file-count" id="fileCount">0</span>
+            </h3>
+            <button class="clear-all-btn" id="clearAllFiles">🗑️</button>
+          </div>
+          <div id="filesList" class="files-list"></div>
+        </div>
+
+        <div class="sidebar-section">
+          <h3 class="sidebar-title">
+            <span class="title-icon">📈</span>
+            Statistics
+          </h3>
+          <div class="stats-grid">
+            <div class="stat-item">
+              <div class="stat-value" id="totalRows">0</div>
+              <div class="stat-label">Total Rows</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-value" id="totalFiles">0</div>
+              <div class="stat-label">Files Loaded</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <h3 class="sidebar-title">
+            <span class="title-icon">⚡</span>
+            Quick Actions
+          </h3>
+          <div class="quick-actions">
+            <button class="action-btn" onclick="downloadSampleExcel()">
+              <span class="btn-icon">📥</span>
+              Sample Data 1
+            </button>
+            <button class="action-btn" onclick="downloadSampleExcel2()">
+              <span class="btn-icon">📥</span>
+              Sample Data 2
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <div class="content-header">
+          <div class="header-content">
+            <h1>Advanced Excel Search</h1>
+            <p>
+              Search across multiple Excel files with powerful filtering and
+              highlighting
+            </p>
+          </div>
+          <div class="header-actions">
+            <div class="status-indicator" id="statusIndicator">
+              <span class="status-dot"></span>
+              <span class="status-text">Ready</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="search-panel" id="searchPanel" style="display: none">
+          <div class="panel-header">
+            <h3>Search Configuration</h3>
+          </div>
+          <div class="search-container">
+            <div class="search-input-group">
+              <span class="search-icon">🔍</span>
+              <input
+                type="text"
+                id="searchInput"
+                placeholder="Enter search keywords..."
+                class="search-input"
+              />
+              <button id="searchBtn" class="search-btn primary">
+                <span class="btn-icon">🔍</span>
+                <span class="btn-text">Search</span>
+              </button>
+            </div>
+          </div>
+          <div class="search-filters">
+            <div class="filter-group">
+              <label class="filter-label">Search Options</label>
+              <div class="filter-options">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="caseSensitive" />
+                  <span class="checkmark"></span>
+                  <span class="label-text">Case Sensitive</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="exactMatch" />
+                  <span class="checkmark"></span>
+                  <span class="label-text">Exact Match</span>
+                </label>
+              </div>
+            </div>
+            <div class="filter-group">
+              <label class="filter-label" for="fileSelector"
+                >Target Files</label
+              >
+              <select id="fileSelector" class="filter-select">
+                <option value="all">All Files</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label class="filter-label">Actions</label>
+              <div class="filter-actions">
+                <button id="clearBtn" class="search-btn secondary">
+                  <span class="btn-icon">✖️</span>
+                  <span class="btn-text">Clear</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="results-section">
+          <div
+            id="loadingIndicator"
+            class="loading-state"
+            style="display: none"
+          >
+            <div class="loading-spinner">
+              <div class="spinner"></div>
+            </div>
+            <h3>Processing Files...</h3>
+            <p>Analyzing your Excel data</p>
+          </div>
+
+          <div id="emptyState" class="empty-state">
+            <div class="empty-icon">📊</div>
+            <h3>No Files Loaded</h3>
+            <p>Upload Excel files to start searching through your data</p>
+            <button
+              class="upload-trigger-btn"
+              onclick="document.getElementById('excelFile').click()"
+            >
+              <span class="btn-icon">➕</span>
+              <span class="btn-text">Upload Files</span>
+            </button>
+          </div>
+
+          <div id="resultsContainer" style="display: none">
+            <div class="results-header">
+              <div class="results-info">
+                <h3 id="resultsTitle">Search Results</h3>
+                <div id="resultCount" class="result-count"></div>
+              </div>
+            </div>
+            <div id="resultsTable" class="results-content"></div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div id="settingsModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>Settings</h3>
+          <button class="modal-close" id="closeSettings">✖️</button>
+        </div>
+        <div class="modal-body">
+          <div class="setting-group">
+            <label class="setting-label">Results per page</label>
+            <select id="resultsPerPage" class="setting-select">
+              <option value="50">50</option>
+              <option value="100" selected>100</option>
+              <option value="250">250</option>
+              <option value="500">500</option>
+            </select>
+          </div>
+          <div class="setting-group">
+            <label class="setting-label">Theme</label>
+            <select id="themeSelect" class="setting-select">
+              <option value="light" selected>Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="helpModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>Help & Documentation</h3>
+          <button class="modal-close" id="closeHelp">✖️</button>
+        </div>
+        <div class="modal-body">
+          <div class="help-section">
+            <h4><span class="help-icon">📁</span> File Upload</h4>
+            <ul>
+              <li>Drag and drop Excel files (.xlsx, .xls)</li>
+              <li>Support for multiple files simultaneously</li>
+              <li>Maximum recommended: 50MB per file</li>
+            </ul>
+          </div>
+          <div class="help-section">
+            <h4><span class="help-icon">🔍</span> Search Features</h4>
+            <ul>
+              <li>Search across all files or select specific files</li>
+              <li>Case-sensitive and exact match options</li>
+              <li>Real-time highlighting of matches</li>
+            </ul>
+          </div>
+          <div class="help-section">
+            <h4><span class="help-icon">⌨️</span> Keyboard Shortcuts</h4>
+            <ul>
+              <li><kbd>Ctrl + F</kbd> - Focus search</li>
+              <li><kbd>Enter</kbd> - Execute search</li>
+              <li><kbd>Esc</kbd> - Clear results</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toastContainer" class="toast-container"></div>
+
+    <script src="script.js"></script>
+  </body>
+</html>
