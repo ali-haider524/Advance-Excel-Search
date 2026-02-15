@@ -14,6 +14,7 @@ class ExcelSearchPro {
     this.initializeEventListeners();
     this.setupDragAndDrop();
     this.loadSettings();
+    this.loadFilesFromStorage(); // Load saved files
     this.updateStatus("Ready");
 
     console.log("ExcelSearch Pro v2.0 initialized successfully");
@@ -205,6 +206,7 @@ class ExcelSearchPro {
 
     this.showLoading(false);
     this.updateUI();
+    this.saveFilesToStorage(); // Save files after processing
 
     if (processedCount > 0) {
       const message =
@@ -413,6 +415,7 @@ class ExcelSearchPro {
       const fileName = this.files.get(fileId).name;
       this.files.delete(fileId);
       this.updateUI();
+      this.saveFilesToStorage(); // Save after deletion
       this.showToast(`Deleted ${fileName}`, "success");
 
       if (this.files.size === 0) {
@@ -432,6 +435,7 @@ class ExcelSearchPro {
       this.files.clear();
       this.updateUI();
       this.clearResults();
+      this.clearStoredFiles(); // Clear from storage
       this.updateStatus("Ready");
       this.showToast(`Cleared ${count} files`, "success");
     }
@@ -579,42 +583,44 @@ class ExcelSearchPro {
                     <div class="file-results-header">
                         📊 ${this.escapeHtml(fileName)} (${fileResults.length.toLocaleString()} matches)
                     </div>
-                    <div class="results-table">
+                    <div class="results-table edit-mode" id="table-${fileId}">
                         <table>
                             <thead>
                                 <tr>
                                     <th>Row</th>
                                     ${headers.map((header) => `<th>${this.escapeHtml(header || "Column")}</th>`).join("")}
+                                    <th class="edit-column">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
             `;
 
       displayResults.forEach((result) => {
-        tableHTML += `<tr>`;
+        tableHTML += `<tr data-file-id="${fileId}" data-row-index="${result.rowIndex}">`;
         tableHTML += `<td><strong>${(result.rowIndex + 2).toLocaleString()}</strong></td>`;
 
         result.data.forEach((cell, cellIndex) => {
           let cellContent =
             cell === undefined || cell === null ? "" : String(cell);
+          const originalValue = this.escapeHtml(cellContent);
 
-          if (result.matchingCells.includes(cellIndex)) {
-            cellContent = this.highlightText(
-              cellContent,
-              searchTerm,
-              caseSensitive,
-            );
-          } else {
-            cellContent = this.escapeHtml(cellContent);
-          }
-
-          tableHTML += `<td>${cellContent}</td>`;
+          tableHTML += `<td class="editable-cell editing" contenteditable="true" data-cell-index="${cellIndex}" data-original="${originalValue}">${originalValue}</td>`;
         });
 
         const emptyCells = headers.length - result.data.length;
         for (let i = 0; i < emptyCells; i++) {
-          tableHTML += `<td></td>`;
+          tableHTML += `<td class="editable-cell editing" contenteditable="true" data-cell-index="${result.data.length + i}" data-original=""></td>`;
         }
+
+        tableHTML += `<td class="edit-column">
+                        <button class="action-icon-btn save-row-btn" onclick="excelSearchPro.saveRow('${fileId}', ${result.rowIndex})" title="Save Row">💾</button>
+                        <button class="action-icon-btn delete-row-btn" onclick="excelSearchPro.deleteRow('${fileId}', ${result.rowIndex})" title="Delete Row">🗑️</button>
+                    </td>`;
+
+        tableHTML += `<td class="edit-column" style="display:none;">
+                        <button class="action-icon-btn save-row-btn" onclick="excelSearchPro.saveRow('${fileId}', ${result.rowIndex})" title="Save Row">�</button>
+                        <button class="action-icon-btn delete-row-btn" onclick="excelSearchPro.deleteRow('${fileId}', ${result.rowIndex})" title="Delete Row">🗑️</button>
+                    </td>`;
 
         tableHTML += `</tr>`;
       });
@@ -622,7 +628,7 @@ class ExcelSearchPro {
       if (fileResults.length > this.settings.resultsPerPage) {
         tableHTML += `
                     <tr>
-                        <td colspan="${headers.length + 1}" style="text-align: center; padding: 20px; color: var(--gray-600); font-style: italic;">
+                        <td colspan="${headers.length + 2}" style="text-align: center; padding: 20px; color: var(--gray-600); font-style: italic;">
                             Showing first ${this.settings.resultsPerPage.toLocaleString()} results. 
                             ${(fileResults.length - this.settings.resultsPerPage).toLocaleString()} more results available.
                         </td>
@@ -633,6 +639,17 @@ class ExcelSearchPro {
       tableHTML += `
                             </tbody>
                         </table>
+                    </div>
+                    <div class="table-actions" style="display:flex;" id="actions-${fileId}">
+                        <button class="action-btn" onclick="excelSearchPro.addNewRow('${fileId}')">
+                            <span class="btn-icon">➕</span> Add New Row
+                        </button>
+                        <button class="action-btn" onclick="excelSearchPro.saveChanges('${fileId}')">
+                            <span class="btn-icon">💾</span> Save Changes
+                        </button>
+                        <button class="action-btn" onclick="excelSearchPro.downloadModified('${fileId}')">
+                            <span class="btn-icon">📥</span> Download Modified
+                        </button>
                     </div>
                 </div>
             `;
@@ -758,6 +775,76 @@ class ExcelSearchPro {
     }
   }
 
+  saveFilesToStorage() {
+    try {
+      const filesToSave = [];
+      this.files.forEach((fileData) => {
+        filesToSave.push({
+          id: fileData.id,
+          name: fileData.name,
+          size: fileData.size,
+          headers: fileData.headers,
+          data: fileData.data,
+          uploadTime: fileData.uploadTime,
+          status: fileData.status,
+          error: fileData.error,
+        });
+      });
+
+      localStorage.setItem("excelSearchProFiles", JSON.stringify(filesToSave));
+      localStorage.setItem(
+        "excelSearchProFileCounter",
+        this.fileCounter.toString(),
+      );
+    } catch (error) {
+      console.warn("Failed to save files to storage:", error);
+      // If storage is full, try to clear old data
+      if (error.name === "QuotaExceededError") {
+        this.showToast("Storage full. Please clear some files.", "warning");
+      }
+    }
+  }
+
+  loadFilesFromStorage() {
+    try {
+      const savedFiles = localStorage.getItem("excelSearchProFiles");
+      const savedCounter = localStorage.getItem("excelSearchProFileCounter");
+
+      if (savedFiles) {
+        const filesArray = JSON.parse(savedFiles);
+        filesArray.forEach((fileData) => {
+          this.files.set(fileData.id, {
+            ...fileData,
+            uploadTime: new Date(fileData.uploadTime),
+          });
+        });
+
+        if (savedCounter) {
+          this.fileCounter = parseInt(savedCounter);
+        }
+
+        if (this.files.size > 0) {
+          this.updateUI();
+          this.showToast(
+            `Restored ${this.files.size} file(s) from previous session`,
+            "success",
+          );
+        }
+      }
+    } catch (error) {
+      console.warn("Failed to load files from storage:", error);
+    }
+  }
+
+  clearStoredFiles() {
+    try {
+      localStorage.removeItem("excelSearchProFiles");
+      localStorage.removeItem("excelSearchProFileCounter");
+    } catch (error) {
+      console.warn("Failed to clear stored files:", error);
+    }
+  }
+
   applyTheme() {
     if (this.settings.theme === "dark") {
       document.body.classList.add("dark-theme");
@@ -772,6 +859,141 @@ class ExcelSearchPro {
     const sizes = ["Bytes", "KB", "MB", "GB"];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+  }
+
+  toggleEditMode(fileId) {
+    const table = document.getElementById(`table-${fileId}`);
+    const actions = document.getElementById(`actions-${fileId}`);
+    const editBtn = document.getElementById(`edit-btn-${fileId}`);
+
+    if (!table || !actions || !editBtn) return;
+
+    const isEditMode = table.classList.contains("edit-mode");
+
+    if (isEditMode) {
+      table.classList.remove("edit-mode");
+      table.querySelectorAll(".editable-cell").forEach((cell) => {
+        cell.contentEditable = "false";
+        cell.classList.remove("editing");
+      });
+      table
+        .querySelectorAll(".edit-column")
+        .forEach((col) => (col.style.display = "none"));
+      actions.style.display = "none";
+      editBtn.innerHTML = '<span class="btn-icon">✏️</span> Edit Mode';
+      editBtn.classList.remove("active");
+    } else {
+      table.classList.add("edit-mode");
+      table.querySelectorAll(".editable-cell").forEach((cell) => {
+        cell.contentEditable = "true";
+        cell.classList.add("editing");
+        // Remove highlight spans for editing
+        const originalText =
+          cell.getAttribute("data-original") || cell.textContent;
+        cell.textContent = originalText;
+      });
+      table
+        .querySelectorAll(".edit-column")
+        .forEach((col) => (col.style.display = "table-cell"));
+      actions.style.display = "flex";
+      editBtn.innerHTML = '<span class="btn-icon">👁️</span> View Mode';
+      editBtn.classList.add("active");
+    }
+  }
+
+  saveRow(fileId, rowIndex) {
+    const fileData = this.files.get(fileId);
+    if (!fileData) return;
+
+    const row = document.querySelector(
+      `tr[data-file-id="${fileId}"][data-row-index="${rowIndex}"]`,
+    );
+    if (!row) return;
+
+    const cells = row.querySelectorAll(".editable-cell");
+
+    const newData = Array.from(cells).map((cell) => {
+      const text = cell.textContent.trim();
+      // Try to convert to number if possible
+      const num = parseFloat(text);
+      return text === "" ? "" : isNaN(num) ? text : num;
+    });
+
+    fileData.data[rowIndex] = newData;
+    this.saveFilesToStorage(); // Save changes
+    this.showToast(`Row ${rowIndex + 2} saved successfully`, "success");
+  }
+
+  deleteRow(fileId, rowIndex) {
+    if (!confirm("Are you sure you want to delete this row?")) return;
+
+    const fileData = this.files.get(fileId);
+    if (!fileData) return;
+
+    fileData.data.splice(rowIndex, 1);
+    this.saveFilesToStorage(); // Save changes
+    this.performSearch();
+    this.showToast("Row deleted successfully", "success");
+  }
+
+  addNewRow(fileId) {
+    const fileData = this.files.get(fileId);
+    if (!fileData) return;
+
+    const newRow = new Array(fileData.headers.length).fill("");
+    fileData.data.push(newRow);
+    this.saveFilesToStorage(); // Save changes
+    this.performSearch();
+    this.showToast("New row added", "success");
+  }
+
+  saveChanges(fileId) {
+    const fileData = this.files.get(fileId);
+    if (!fileData) return;
+
+    const rows = document.querySelectorAll(`tr[data-file-id="${fileId}"]`);
+    rows.forEach((row) => {
+      const rowIndex = parseInt(row.dataset.rowIndex);
+      const cells = row.querySelectorAll(".editable-cell");
+
+      const newData = Array.from(cells).map((cell) => {
+        const text = cell.textContent.trim();
+        const num = parseFloat(text);
+        return isNaN(num) ? text : num;
+      });
+
+      fileData.data[rowIndex] = newData;
+    });
+
+    this.saveFilesToStorage(); // Save all changes
+    this.showToast(`All changes saved for ${fileData.name}`, "success");
+  }
+
+  downloadModified(fileId) {
+    const fileData = this.files.get(fileId);
+    if (!fileData) return;
+
+    try {
+      if (typeof XLSX === "undefined") {
+        this.showToast("Excel library not available", "error");
+        return;
+      }
+
+      const wb = XLSX.utils.book_new();
+      const wsData = [fileData.headers, ...fileData.data];
+      const ws = XLSX.utils.aoa_to_sheet(wsData);
+      XLSX.utils.book_append_sheet(wb, ws, "Modified Data");
+
+      const originalName = fileData.name.replace(/\.[^/.]+$/, "");
+      const timestamp = new Date().toISOString().slice(0, 10);
+      const filename = `${originalName}_modified_${timestamp}.xlsx`;
+
+      XLSX.writeFile(wb, filename);
+      this.showToast(`Downloaded: ${filename}`, "success");
+    } catch (error) {
+      console.error("Download error:", error);
+      this.showToast("Failed to download file: " + error.message, "error");
+    }
   }
 
   escapeHtml(text) {
